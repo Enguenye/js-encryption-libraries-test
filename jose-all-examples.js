@@ -1,37 +1,3 @@
- * jose-all-examples.js
- *
- * A single-file overview of the main APIs exposed by the `jose` package:
- * - Key generation
- * - JWK, JWKS, SPKI, and PKCS#8 import/export
- * - JWK thumbprints
- * - Compact, Flattened, and General JWS
- * - Signed JWTs
- * - Local and remote JWKS verification
- * - Embedded JWK verification
- * - Compact, Flattened, and General JWE
- * - Encrypted JWTs
- * - Unsecured JWTs
- * - Protected-header and JWT decoding
- * - Base64URL utilities
- * - JOSE error handling
- * - X.509 import helper
- *
- * Post-quantum coverage:
- * - ML-DSA-65 is used for the JWS and signed-JWT examples.
- *
- * Important:
- * - The `jose` package currently supports ML-DSA for JOSE signatures.
- * - ML-KEM is not currently a standard JWE key-management algorithm exposed
- *   by `jose`, so the JWE examples use standard JOSE encryption algorithms.
- *
- * Requirements:
- *   npm install jose
- *
- *   Node.js 24.7.0 or newer is recommended for ML-DSA support.
- *
- * Run:
- *   node jose-all-examples.js
- */
 
 const { createServer } = require('node:http');
 
