@@ -486,6 +486,23 @@ function testSignatures(
 
   /*
    * NIST ECDSA curves.
+   *
+   * PQC STATUS — CLASSICAL ONLY (ruleId: AI_NOBLE_ECDSA_P256_SIGN):
+   *
+   * ECDSA P-256 (and the other NIST/Brainpool ECDSA curves below) provide no
+   * post-quantum security.  A sufficiently powerful quantum computer running
+   * Shor's algorithm can recover the private key from the public key and
+   * break all ECDSA signatures here.
+   *
+   * Migration guidance:
+   *   • For new protocols that do NOT require ECDSA interop, prefer Ed25519 or
+   *     Ed448 (demonstrated further in this file) for classical deployments.
+   *   • For post-quantum security, use ML-DSA-65 (CRYSTALS-Dilithium) via the
+   *     `jose` library — see jose-all-examples.js for a complete example.
+   *   • Existing ECDSA P-256 signatures in deployed systems must remain readable
+   *     until all verifiers have migrated.  Remove this call only after the
+   *     deployment has fully transitioned and old signatures are no longer
+   *     presented for verification.
    */
   testSignature(
     'ECDSA P-256',
@@ -522,6 +539,8 @@ function testSignatures(
 
   /*
    * Brainpool ECDSA curves.
+   *
+   * PQC STATUS — CLASSICAL ONLY: same quantum risk as ECDSA P-256 above.
    */
   testSignature(
     'ECDSA Brainpool P256r1',
@@ -539,6 +558,96 @@ function testSignatures(
     'ECDSA Brainpool P512r1',
     brainpoolP512r1,
     bytesToHex
+  );
+}
+
+/**
+ * Demonstrate Ed25519 as the preferred classical signing alternative
+ * to ECDSA P-256 (ruleId: AI_NOBLE_ECDSA_P256_SIGN).
+ *
+ * Ed25519 (EdDSA over Curve25519) is:
+ *   - Deterministic (no per-signature randomness required)
+ *   - Faster than ECDSA for both sign and verify
+ *   - Resistant to implementation pitfalls that affect ECDSA
+ *     (e.g., nonce reuse leading to private-key recovery)
+ *
+ * Ed25519 is NOT post-quantum secure.  For PQC deployments
+ * use ML-DSA-65 via the `jose` library (see jose-all-examples.js).
+ */
+function testEd25519PreferredAlternative(
+  ed25519,
+  bytesToHex
+) {
+  section(
+    '3a. Ed25519 — preferred classical alternative to ECDSA P-256'
+  );
+
+  const {
+    secretKey,
+    publicKey,
+  } = ed25519.keygen();
+
+  /*
+   * Sign the original message.
+   */
+  const signature =
+    ed25519.sign(
+      MESSAGE,
+      secretKey
+    );
+
+  /*
+   * Verify: original message must be valid.
+   */
+  const valid =
+    ed25519.verify(
+      signature,
+      MESSAGE,
+      publicKey
+    );
+
+  /*
+   * Tamper check: a modified message must NOT verify.
+   */
+  const tamperedValid =
+    ed25519.verify(
+      signature,
+      MODIFIED_MESSAGE,
+      publicKey
+    );
+
+  assert.equal(
+    valid,
+    true
+  );
+
+  assert.equal(
+    tamperedValid,
+    false
+  );
+
+  console.log(
+    'Ed25519 public key:',
+    preview(publicKey, bytesToHex)
+  );
+
+  console.log(
+    'Ed25519 signature:',
+    preview(signature, bytesToHex)
+  );
+
+  console.log(
+    'Original message valid:',
+    valid
+  );
+
+  console.log(
+    'Tampered message valid (expected false):',
+    tamperedValid
+  );
+
+  console.log(
+    'PQC note: use ML-DSA-65 via jose for post-quantum signatures.'
   );
 }
 
@@ -1313,6 +1422,15 @@ async function main() {
    */
   testSignatures(
     signatureAlgorithms,
+    bytesToHex
+  );
+
+  /*
+   * Demonstrate Ed25519 as the preferred classical alternative to
+   * ECDSA P-256 (see AI_NOBLE_ECDSA_P256_SIGN finding).
+   */
+  testEd25519PreferredAlternative(
+    ed25519,
     bytesToHex
   );
 
