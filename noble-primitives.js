@@ -22,6 +22,60 @@
  *   node noble-primitives.js
  *
  * This file uses dynamic import() because Noble v2 is ESM.
+ *
+ * ─────────────────────────────────────────────────────────
+ * CRYPTO INVENTORY AND PQC MIGRATION STATUS
+ * ─────────────────────────────────────────────────────────
+ *
+ * This file is an educational demonstration of @noble/curves
+ * and @noble/hashes primitives.  It intentionally exercises
+ * every algorithm the libraries expose, including algorithms
+ * that are NOT suitable for new production use.
+ *
+ * Key-agreement (ECDH) – Section 1
+ * ---------------------------------
+ * P-256, P-384, P-521, secp256k1, X25519, X448, Brainpool:
+ *   • Classic ECDH is not post-quantum secure.
+ *   • For new key-exchange protocols prefer a hybrid:
+ *       X25519 + ML-KEM-768  (see FIPS 203 / CRYSTALS-Kyber)
+ *     where the peer can support it.
+ *   • ML-KEM is not yet included in @noble/curves; migration
+ *     depends on library support.  See jose-all-examples.js
+ *     for the current state of PQC in the JOSE stack.
+ *   • X25519 and X448 are retained as the preferred classical
+ *     algorithms pending hybrid-KEM availability.
+ *
+ * Digital signatures – Section 3
+ * --------------------------------
+ * ECDSA (P-256/P-384/P-521/secp256k1), Ed25519, Ed448:
+ *   • Classical signatures are not post-quantum secure.
+ *   • The post-quantum replacement standardised by NIST is
+ *     ML-DSA (FIPS 204 / CRYSTALS-Dilithium).
+ *   • jose-all-examples.js already demonstrates ML-DSA-65
+ *     using the `jose` package.
+ *   • The secp256k1 Keccak-256 prehash example (Section 5)
+ *     is Ethereum-protocol–mandated; it must not be changed
+ *     unilaterally because doing so would break on-chain
+ *     signature verification.
+ *
+ * Legacy hashes – Section 10
+ * ---------------------------
+ * SHA-1, MD5:
+ *   • Both are cryptographically broken for collision
+ *     resistance.  Do not use them in new designs for
+ *     integrity, digital signatures, or password hashing.
+ *   • They appear here only to document the library API.
+ *     Existing callers that require them for interoperability
+ *     (e.g. TLS 1.2 compatibility, legacy file formats) may
+ *     retain them until migration is possible.
+ *   • SHA-256 or SHA-3 are the recommended replacements.
+ *
+ * SHAKE128 / SHAKE256 – Section 8
+ * --------------------------------
+ *   • Extendable-output functions (XOFs).  Low PQC-relevance
+ *     for general hashing; they are used internally by some
+ *     PQC algorithms (ML-KEM, ML-DSA).  Safe to retain.
+ * ─────────────────────────────────────────────────────────
  */
 
 'use strict';
@@ -103,6 +157,26 @@ function equalBytes(
 /* ========================================================================== */
 /* 1. CURVES                                                                  */
 /* ========================================================================== */
+
+/*
+ * PQC NOTE – ECDH key agreement
+ * ───────────────────────────────────────────────────────────────────────────
+ * All curves below perform classical Diffie-Hellman key agreement.
+ * They are NOT post-quantum secure.
+ *
+ * Recommended migration path (when both peers support it):
+ *
+ *   Classical-only (current)  →  Hybrid X25519 + ML-KEM-768 (FIPS 203)
+ *
+ * Until @noble/curves exposes ML-KEM, X25519 is the preferred classical
+ * option for new code because:
+ *   • Its small key/ciphertext size limits overhead in a future hybrid.
+ *   • It has strong constant-time implementation properties.
+ *
+ * P-256, P-384, P-521, secp256k1, X448, and the Brainpool curves are
+ * retained here for interoperability demonstration only.
+ * ───────────────────────────────────────────────────────────────────────────
+ */
 
 /**
  * Test ECDH using one Noble curve.
@@ -361,6 +435,29 @@ function testCurvePoints(
 /* ========================================================================== */
 /* 2. SIGNATURES                                                              */
 /* ========================================================================== */
+
+/*
+ * PQC NOTE – Digital signatures
+ * ───────────────────────────────────────────────────────────────────────────
+ * ECDSA (all curves) and EdDSA (Ed25519, Ed448) are NOT post-quantum secure.
+ *
+ * NIST-standardised post-quantum signature algorithms (FIPS 204 / 206):
+ *   • ML-DSA  (CRYSTALS-Dilithium)  – general-purpose; see jose-all-examples.js
+ *   • SLH-DSA (SPHINCS+)            – hash-based, stateless alternative
+ *
+ * Migration approach for new systems:
+ *   1. Add ML-DSA verification alongside existing ECDSA verification
+ *      (dual-sign: sign with both, verify with either).
+ *   2. Once all verifiers support ML-DSA, retire ECDSA signing.
+ *   3. Keep old ECDSA verification paths until all stored signatures
+ *      have been superseded.
+ *
+ * secp256k1 + Keccak-256 (Section 5) is Ethereum-protocol–mandated.
+ * It must NOT be replaced unless the target chain adopts a new standard,
+ * because existing contract code and tools verify secp256k1 ECDSA
+ * signatures on-chain.
+ * ───────────────────────────────────────────────────────────────────────────
+ */
 
 /**
  * Generic signature test for Noble schemes
@@ -1021,13 +1118,40 @@ function testBlake(
 
 /**
  * Test legacy hashes.
+ *
+ * SECURITY NOTE
+ * ─────────────────────────────────────────────────────────
+ * SHA-1 and MD5 are cryptographically broken for collision
+ * resistance.  Do NOT use them in new designs for:
+ *
+ *   - Integrity checks of untrusted data
+ *   - Digital signatures (as the pre-hash algorithm)
+ *   - Password hashing or key derivation
+ *   - Generating unique identifiers where collision
+ *     resistance matters
+ *
+ * Acceptable legacy uses (with documented risk acceptance):
+ *
+ *   - Protocol interoperability where the peer mandates
+ *     SHA-1 and cannot be upgraded (e.g. some legacy TLS
+ *     certificate chains, old S/MIME, git object IDs)
+ *   - Non-security checksums (file deduplication, caches)
+ *     where an attacker cannot control the input
+ *
+ * RIPEMD-160 has weaker security margins than SHA-256 but
+ * is used in Bitcoin address generation (HASH160 = SHA-256
+ * then RIPEMD-160); changing it would break compatibility.
+ *
+ * Recommended replacements: SHA-256, SHA-384, SHA-512,
+ * or SHA-3 variants (sha3_256, sha3_512).
+ * ─────────────────────────────────────────────────────────
  */
 function testLegacyHashes(
   hashes,
   bytesToHex
 ) {
   section(
-    '10. Legacy hashes'
+    '10. Legacy hashes (SHA-1, MD5 — do NOT use for new designs)'
   );
 
   const {
@@ -1036,18 +1160,34 @@ function testLegacyHashes(
     ripemd160,
   } = hashes;
 
+  /*
+   * MD5 – broken for collision resistance since 1996 (Dobbertin).
+   * Retained here only to demonstrate the @noble/hashes API.
+   * Use SHA-256 or SHA-3 for new code.
+   */
   testHash(
-    'MD5',
+    'MD5 [LEGACY – do not use for new designs]',
     md5,
     bytesToHex
   );
 
+  /*
+   * SHA-1 – practical chosen-prefix collision attacks exist
+   * (SHAttered 2017, SHA-1 is a Shambles 2020).
+   * Retained here only to demonstrate the @noble/hashes API.
+   * Use SHA-256 or SHA-3 for new code.
+   */
   testHash(
-    'SHA-1',
+    'SHA-1 [LEGACY – do not use for new designs]',
     sha1,
     bytesToHex
   );
 
+  /*
+   * RIPEMD-160 – used in Bitcoin HASH160 (SHA-256 ∘ RIPEMD-160).
+   * Acceptable only for Bitcoin address derivation or legacy
+   * interoperability.
+   */
   testHash(
     'RIPEMD-160',
     ripemd160,

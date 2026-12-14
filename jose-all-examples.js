@@ -526,13 +526,43 @@ async function main() {
   /*
    * General JWE supports multiple recipients.
    *
-   * ML-KEM is not currently exposed as a JWE key-management algorithm by
-   * the jose package, so this example uses RSA-OAEP-256 for recipient-key
-   * management and A256GCM for content encryption.
+   * PQC MIGRATION STATUS – key-management algorithm
+   * ─────────────────────────────────────────────────────────────────────────
+   * The target algorithm for post-quantum key encapsulation in JOSE is
+   * ML-KEM (FIPS 203 / CRYSTALS-Kyber), which will appear in JWE as the
+   * algorithm identifiers defined in draft-ietf-jose-pqc-kem (IETF WG).
+   *
+   * As of the current `jose` package release, ML-KEM is NOT yet exposed as
+   * a JWE key-management algorithm.  Therefore this example uses
+   * RSA-OAEP-256 (a 2048-bit RSA key-wrap) solely to demonstrate the
+   * multi-recipient JWE API shape.
+   *
+   * RSA-OAEP-256 is NOT post-quantum secure.  Risk factors:
+   *   • 2048-bit RSA can be broken by a large-enough quantum computer
+   *     running Shor's algorithm.
+   *   • RSA-2048 provides ~112 bits of classical security; NIST recommends
+   *     migrating away from RSA-2048 by 2030 (NIST SP 800-131Ar2).
+   *
+   * When `jose` adds ML-KEM support, the migration path is:
+   *   1. Generate ML-KEM-768 key pairs alongside RSA key pairs.
+   *   2. Add an ML-KEM recipient to every GeneralEncrypt operation
+   *      (dual-recipient: one RSA, one ML-KEM) during the transition.
+   *   3. Once all recipients can process ML-KEM, retire RSA recipients.
+   *   4. Keep RSA decryption paths until all stored JWE objects have
+   *      passed their retention period.
+   *
+   * Minimum RSA modulus for new RSA-OAEP-256 keys until migration:
+   *   Use modulusLength: 4096 to reach ~140 bits classical security.
+   *   The 2048-bit keys below are retained only for demonstration speed.
+   * ─────────────────────────────────────────────────────────────────────────
    */
   const rsaRecipient1 = await generateKeyPair(
     'RSA-OAEP-256',
     {
+      /*
+       * NOTE: Use modulusLength: 4096 in production until ML-KEM
+       * is available.  2048 is used here only for demo speed.
+       */
       modulusLength: 2048,
     }
   );
